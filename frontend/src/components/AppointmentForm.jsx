@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
+import { fetchBusySlots } from "../api.js";
 import { SERVICES_CATALOG, formatDurationLabel } from "../constants.js";
 import styles from "./AppointmentForm.module.css";
 
@@ -224,30 +225,65 @@ export default function AppointmentForm({
     getWeekOffsetForDate(todayStr, startDate)
   );
   const [userSelectedTime, setUserSelectedTime] = useState(initial?.time || "");
+  const [barberBusySlots, setBarberBusySlots] = useState([]);
   const [eroare, setEroare] = useState("");
   const [trimite, setTrimite] = useState(false);
 
   const selectedService = SERVICES_CATALOG.find((s) => s.id === serviceId) || null;
   const effectiveService = selectedService || SERVICES_CATALOG[1];
 
-  // Dynamic available time slots for selected date and service duration (excluding self when editing)
+  // Fetch anonymized busy intervals for the selected barber & date across all studio users
+  useEffect(() => {
+    if (!selectedDate || barberId === null) {
+      return;
+    }
+
+    let ignore = false;
+    fetchBusySlots(selectedDate, barberId)
+      .then((slots) => {
+        if (!ignore) setBarberBusySlots(slots);
+      })
+      .catch(() => {
+        if (!ignore) setBarberBusySlots([]);
+      });
+
+    return () => {
+      ignore = true;
+    };
+  }, [selectedDate, barberId, appointments]);
+
+  // Dynamic available time slots for selected date, barber, and service duration
   const availableSlots = useMemo(() => {
+    const busySource =
+      barberId !== null
+        ? barberBusySlots.filter(
+            (slot) =>
+              !(
+                initial &&
+                initial.date === slot.date &&
+                initial.time === slot.time &&
+                initial.barber_id === slot.barber_id
+              )
+          )
+        : appointments;
+
     const slots = getAvailableTimeSlots(
       selectedDate,
       effectiveService.duration,
-      appointments,
+      busySource,
       initial?.id ?? null
     );
-    // Keep the appointment's original time selectable while editing the same date
+    // Keep the appointment's original time selectable while editing the same date & barber
     if (
       initial?.time &&
       initial?.date === selectedDate &&
+      initial?.barber_id === barberId &&
       !slots.includes(initial.time)
     ) {
       return [...slots, initial.time].sort();
     }
     return slots;
-  }, [selectedDate, effectiveService.duration, appointments, initial]);
+  }, [selectedDate, barberId, barberBusySlots, effectiveService.duration, appointments, initial]);
 
   // Selected time: user choice or first available slot
   const selectedTime = availableSlots.includes(userSelectedTime)
@@ -401,17 +437,13 @@ export default function AppointmentForm({
         </select>
 
         {selectedService && (
-          <div className={styles.serviceCardPreview}>
-            <div className={styles.servicePreviewTop}>
-              <span className={styles.servicePreviewName}>{selectedService.name}</span>
-              <span className={styles.servicePreviewPrice}>{selectedService.price}</span>
-            </div>
-            <p className={styles.servicePreviewDesc}>{selectedService.desc}</p>
-            <div className={styles.servicePreviewMeta}>
-              <span className={styles.servicePreviewDuration}>
-                Duration: {formatDurationLabel(selectedService.duration)}
-              </span>
-            </div>
+          <div className={styles.serviceDetailsHint}>
+            <span className={styles.hintPill}>{selectedService.name}</span>
+            <span className={styles.hintPill}>
+              {formatDurationLabel(selectedService.duration)}
+            </span>
+            <span className={styles.hintPill}>{selectedService.price}</span>
+            <p className={styles.hintDesc}>{selectedService.desc}</p>
           </div>
         )}
       </div>
@@ -442,8 +474,8 @@ export default function AppointmentForm({
 
       {/* 4. Interactive Date & Time Slot Picker (shown once a service is selected or in edit mode) */}
       {(selectedService || isEditing) && (
-        <div className={styles.scheduleSection}>
-          <div className={styles.weekNavRow}>
+        <div className={styles.scheduleGroup}>
+          <div className={styles.weekNavBar}>
             <button
               type="button"
               className={styles.btnWeekNav}

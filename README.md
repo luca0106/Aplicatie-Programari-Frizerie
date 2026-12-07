@@ -18,11 +18,18 @@ The application manages appointment entities. Each record consists of the follow
 | **Service Tag (`tag`)** | Text / Enum | Categorization tag: `Haircut`, `Beard`, `Combo`. |
 
 ### Initial Dataset
-The application persists data in **MariaDB 11.4** (`database/schema.sql`) across three normalized tables (`users`, `barbers`, `appointments`), with 3 seeded specialists (`Nicholas Andrei`, `Madalin Plesa`, `Alexandru Ionescu`) and 4 initial appointments:
-1. **Alexander Pierce** - Upcoming (`done: false`) - *Haircut & Beard Trim* (60 min, 85 RON) - Specialist: *Nicholas Andrei* - Tag: `Combo`
-2. **Marcus Vance** - Completed (`done: true`) - *Classic Haircut* (40 min, 60 RON) - Specialist: *Nicholas Andrei* - Tag: `Haircut`
-3. **Julian Mercer** - Upcoming (`done: false`) - *Beard Trim with Razor* (30 min, 30 RON) - Specialist: *Madalin Plesa* - Tag: `Beard`
-4. **Daniel Sterling** - Upcoming (`done: false`) - *Medium Haircut (Fade)* (60 min, 75 RON) - Specialist: *Any Available Specialist* (`NULL`, demonstrating `LEFT JOIN`) - Tag: `Haircut`
+The application persists data in **MariaDB 11.4** (`database/schema.sql`) across three normalized tables (`users`, `barbers`, `appointments`), with 3 seeded specialists (`Nicholas Andrei`, `Madalin Plesa`, `Alexandru Ionescu`), 2 demo accounts (password `parola123`, stored strictly as bcrypt `$2b$10$` hashes with distinct salts), and 5 isolated appointments:
+- **Alex Morgan** (`alex@barberflow.local` — `user_id = 1`): *Alexander Pierce*, *Marcus Vance* (Completed), *Julian Mercer*
+- **Marcus Reed** (`marcus@barberflow.local` — `user_id = 2`): *Daniel Sterling*, *Sebastian Cole* (`barber_id = NULL`, demonstrating `LEFT JOIN`)
+
+---
+
+## Stage 11: authentication
+Register and login with bcrypt-hashed passwords (`cost 10`) and signed JWT tokens (`Authorization: Bearer <token>`). Every appointment belongs to a user, and `user_id` always comes exclusively from the verified JWT (`req.user.id`), never from the request body or query parameters. Protected routes enforce ownership (returning `404` for another user's appointment), and the React frontend provides `AuthContext`, `ProtectedRoute`, `LoginPage`, `RegisterPage`, and session persistence via `/auth/me`.
+
+Demo accounts (password `parola123`):
+- `alex@barberflow.local` (Alex Morgan)
+- `marcus@barberflow.local` (Marcus Reed)
 
 ---
 
@@ -35,7 +42,7 @@ MariaDB runs in Docker (`docker-compose.yml`). Data lives in three relational ta
 cp .env.example .env
 docker compose up -d
 
-# 2. Start Express backend (terminal 1, port 3001)
+# 2. Configure backend/.env (set a random 32+ char JWT_SECRET) and start Express (terminal 1, port 3001)
 cd backend
 cp .env.example .env
 npm install
@@ -54,20 +61,23 @@ docker compose down -v
 docker compose up -d
 ```
 
-### Testing the API directly (`curl`)
+### Testing authentication & ownership (`curl`)
 ```bash
-curl -s -w ' -> %{http_code}\n' http://localhost:3001/health
-curl -s -w ' -> %{http_code}\n' http://localhost:3001/barbers
+# 1. Unauthenticated request -> 401
 curl -s -w ' -> %{http_code}\n' http://localhost:3001/appointments
-curl -s -w ' -> %{http_code}\n' -X POST http://localhost:3001/appointments \
+
+# 2. Login as Alex Morgan -> JWT token
+TOKEN=$(curl -s -X POST http://localhost:3001/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"clientName":"From curl","tag":"Combo","barber_id":1}'
-curl -s -w ' -> %{http_code}\n' -X POST http://localhost:3001/appointments \
-  -H "Content-Type: application/json" \
-  -d '{"clientName":"Bad FK","barber_id":99}'
-curl -s -w ' -> %{http_code}\n' -X POST http://localhost:3001/appointments \
-  -H "Content-Type: application/json" \
-  -d "{\"clientName\":\"x'); DROP TABLE appointments; --\"}"
+  -d '{"email":"alex@barberflow.local","parola":"parola123"}' \
+  | node -pe "JSON.parse(require('fs').readFileSync(0)).token")
+
+# 3. Authenticated list -> only Alex's 3 appointments (200)
+curl -s -w ' -> %{http_code}\n' -H "Authorization: Bearer $TOKEN" http://localhost:3001/appointments
+
+# 4. Accessing/deleting Marcus's appointment #4 -> 404 (not 403)
+curl -s -w ' -> %{http_code}\n' -H "Authorization: Bearer $TOKEN" http://localhost:3001/appointments/4
+curl -s -w ' -> %{http_code}\n' -X DELETE -H "Authorization: Bearer $TOKEN" http://localhost:3001/appointments/4
 ```
 
 ## Status
@@ -77,7 +87,8 @@ curl -s -w ' -> %{http_code}\n' -X POST http://localhost:3001/appointments \
 - [x] Stage 8: routing and detail page
 - [x] Stage 9: own backend with Express
 - [x] Stage 10: MariaDB and full CRUD
-- [ ] Stage 11: authentication with JWT
+- [x] Stage 11: authentication with JWT
+- [ ] Stage 12: Docker Compose
 
 ---
 
@@ -134,9 +145,9 @@ The vanilla HTML/CSS/JS mockups and initial implementation from previous stages 
 
 | Tool Utilized | Application Area |
 | :--- | :--- |
-| **Google Gemini** | Assisted in architecting CSS Grid and Flexbox responsive dashboard layout for Stage 1, pure JavaScript data logic and algorithms for Stage 2, Vite + React scaffolding in Stage 3, component-based UI rendering with props and conditional states in Stage 4, local state management with immutable updates and CSS theme switching in Stage 5, mock REST API integration with json-server, useEffect data loading, and loading/error states handling in Stage 6, controlled form inputs with client-side validation, full REST API persistence (POST, PATCH, DELETE), and automated testid contracts in Stage 7, multi-page SPA routing with React Router (`Layout`, `Outlet`, `NavLink`, `useParams`), dynamic detail page, 404 route handling, and CSS Modules architecture in Stage 8, custom Node.js + Express 5 REST backend (`backend/`), server-side whitelist & schedule validation, CORS configuration, centralized error handling, and `json-server` removal in Stage 9, and MariaDB 11.4 containerization with Docker Compose, normalized 3-table relational schema (`users`, `barbers`, `appointments`), `mysql2` connection pooling, parameterized SQL queries with `LEFT JOIN`, foreign-key error translation (`ER_NO_REFERENCED_ROW_2` -> `400`), and full frontend CRUD with reusable `AppointmentForm` in Stage 10. |
+| **Google Gemini** | Assisted in architecting CSS Grid and Flexbox responsive dashboard layout for Stage 1, pure JavaScript data logic and algorithms for Stage 2, Vite + React scaffolding in Stage 3, component-based UI rendering with props and conditional states in Stage 4, local state management with immutable updates and CSS theme switching in Stage 5, mock REST API integration with json-server, useEffect data loading, and loading/error states handling in Stage 6, controlled form inputs with client-side validation, full REST API persistence (POST, PATCH, DELETE), and automated testid contracts in Stage 7, multi-page SPA routing with React Router (`Layout`, `Outlet`, `NavLink`, `useParams`), dynamic detail page, 404 route handling, and CSS Modules architecture in Stage 8, custom Node.js + Express 5 REST backend (`backend/`), server-side whitelist & schedule validation, CORS configuration, centralized error handling, and `json-server` removal in Stage 9, MariaDB 11.4 containerization with Docker Compose, normalized 3-table relational schema (`users`, `barbers`, `appointments`), `mysql2` connection pooling, parameterized SQL queries with `LEFT JOIN`, foreign-key error translation (`ER_NO_REFERENCED_ROW_2` -> `400`), and full frontend CRUD with reusable `AppointmentForm` in Stage 10, and JWT authentication (`bcryptjs` cost 10 hashing, `jsonwebtoken` signing & `requireAuth` middleware, fail-fast `JWT_SECRET` check, multi-tenant ownership isolation via `req.user.id`, `AuthContext`, `ProtectedRoute`, `LoginPage`, and `RegisterPage`) in Stage 11. |
 
-*For comprehensive transcripts and prompting details, please refer to `ai-log/etapa-01.md` through `ai-log/etapa-10.md`.*
+*For comprehensive transcripts and prompting details, please refer to `ai-log/etapa-01.md` through `ai-log/etapa-11.md`.*
 
 ---
 
@@ -152,9 +163,26 @@ The vanilla HTML/CSS/JS mockups and initial implementation from previous stages 
 - [x] **Stage 8: routing and detail page**
 - [x] **Stage 9: own backend with Express**
 - [x] **Stage 10: MariaDB and full CRUD**
-- [ ] **Stage 11: authentication with JWT**
+- [x] **Stage 11: authentication with JWT**
+- [ ] **Stage 12: Docker Compose**
 
-### Stage 10 Verification Table
+### Stage 11 Verification Table
+
+| ID | Requirement | Where | How to check |
+| :--- | :--- | :--- | :--- |
+| **S11-R1** | register creates an account; password stored only as a bcrypt `$2b$` hash | `backend/src/routes/auth.js#L31-L65` | `SELECT id, email, parola_hash FROM users` |
+| **S11-R2** | wrong login returns `401` with identical message for wrong password / unknown email | `backend/src/routes/auth.js#L68-L85` | test wrong password & unknown email on `/auth/login` |
+| **S11-R3** | protected route returns `401` without token or with invalid token | `backend/src/app.js#L22`, `backend/src/middleware/auth.js#L1-L21` | `curl http://localhost:3001/appointments` |
+| **S11-R4** | two users see completely separate lists | `backend/src/routes/appointments.js#L86-L185` | log in as `alex@barberflow.local`, then `marcus@barberflow.local` |
+| **S11-R5** | another user's item returns `404` on read, update and delete | `backend/src/routes/appointments.js#L62-L74` | `curl` with Alex's token on Marcus's appointment `#4` |
+| **S11-R6** | `user_id` comes exclusively from `req.user.id` | `backend/src/routes/appointments.js` | search for `DEMO_USER_ID` or `req.body.user_id` (none exist) |
+| **S11-R7** | refresh keeps the session (`/auth/me`), Log Out closes it | `frontend/src/auth/AuthContext.jsx#L1-L43`, `frontend/src/components/Layout.jsx#L26-L60` | refresh page (`F5`), then click `Log Out` |
+| **S11-R8** | README Stage 11 section + AI log | `README.md`, `ai-log/etapa-11.md` | read files in repository |
+| **S11-R9** | commit "Stage 11" pushed | Git commit history | `git log -1` |
+
+---
+
+### Stage 10 Verification Table (Historical Reference)
 
 | ID | Requirement | Where | How to check |
 | :--- | :--- | :--- | :--- |

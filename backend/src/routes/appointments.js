@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { pool } from "../db.js";
+import { getBusySlotsForDate } from "./barbers.js";
 import {
   hasScheduleCollision,
   parseId,
@@ -8,8 +9,8 @@ import {
 
 const router = Router();
 
-// Stage 10: fixed demo user. In Stage 11 this is replaced by req.user.id from JWT.
-const DEMO_USER_ID = 1;
+// Ownership rule: every query filters by req.user.id (from the verified JWT),
+// never by any user_id supplied in req.body or req.query.
 
 // Explicit allowlist mapping validated JS fields -> SQL column identifiers
 const FIELD_TO_COLUMN = {
@@ -63,7 +64,7 @@ async function getAppointment(id, userId) {
   return rows.length ? mapAppointment(rows[0]) : null;
 }
 
-// Validates :id and loads the row from MariaDB, or sends 400 / 404
+// Validates :id and loads the row owned by req.user.id, or sends 400 / 404
 async function loadAppointment(req, res) {
   const id = parseId(req.params.id);
   if (!id) {
@@ -71,7 +72,7 @@ async function loadAppointment(req, res) {
     return null;
   }
 
-  const appointment = await getAppointment(id, DEMO_USER_ID);
+  const appointment = await getAppointment(id, req.user.id);
   if (!appointment) {
     res.status(404).json({ error: "Appointment not found" });
     return null;
@@ -93,7 +94,7 @@ async function getActiveAppointmentsForDate(userId, dateStr) {
 router.get("/", async (req, res) => {
   const [rows] = await pool.query(
     `${SELECT_APPOINTMENT} WHERE a.user_id = ? ORDER BY a.done ASC, a.created_at DESC, a.id DESC`,
-    [DEMO_USER_ID]
+    [req.user.id]
   );
   res.json(rows.map(mapAppointment));
 });
@@ -112,7 +113,11 @@ router.post("/", async (req, res) => {
   }
 
   if (data.date && data.time && !data.done) {
-    const sameDay = await getActiveAppointmentsForDate(DEMO_USER_ID, data.date);
+    // Check collisions for the chosen barber across all bookings (or within user's own if unassigned)
+    const sameDay =
+      data.barber_id !== null
+        ? await getBusySlotsForDate(data.date, data.barber_id)
+        : await getActiveAppointmentsForDate(req.user.id, data.date);
     if (hasScheduleCollision(data, sameDay)) {
       return res.status(400).json({
         error:
@@ -127,7 +132,7 @@ router.post("/", async (req, res) => {
       (user_id, barber_id, clientName, done, tag, serviceName, duration, price, description, appointment_date, appointment_time)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
-      DEMO_USER_ID,
+      req.user.id,
       data.barber_id,
       data.clientName,
       data.done,
@@ -141,7 +146,7 @@ router.post("/", async (req, res) => {
     ]
   );
 
-  res.status(201).json(await getAppointment(result.insertId, DEMO_USER_ID));
+  res.status(201).json(await getAppointment(result.insertId, req.user.id));
 });
 
 // PATCH /appointments/:id (partial update)
@@ -163,7 +168,10 @@ router.patch("/:id", async (req, res) => {
 
   const merged = { ...appointment, ...data };
   if (merged.date && merged.time && !merged.done) {
-    const sameDay = await getActiveAppointmentsForDate(DEMO_USER_ID, merged.date);
+    const sameDay =
+      merged.barber_id !== null
+        ? await getBusySlotsForDate(merged.date, merged.barber_id)
+        : await getActiveAppointmentsForDate(req.user.id, merged.date);
     if (hasScheduleCollision(merged, sameDay, appointment.id)) {
       return res.status(400).json({
         error:
@@ -175,10 +183,10 @@ router.patch("/:id", async (req, res) => {
   const setClause = fields.map((key) => `${FIELD_TO_COLUMN[key]} = ?`).join(", ");
   await pool.query(
     `UPDATE appointments SET ${setClause} WHERE id = ? AND user_id = ?`,
-    [...fields.map((key) => data[key]), appointment.id, DEMO_USER_ID]
+    [...fields.map((key) => data[key]), appointment.id, req.user.id]
   );
 
-  res.json(await getAppointment(appointment.id, DEMO_USER_ID));
+  res.json(await getAppointment(appointment.id, req.user.id));
 });
 
 // DELETE /appointments/:id
@@ -188,7 +196,7 @@ router.delete("/:id", async (req, res) => {
 
   await pool.query("DELETE FROM appointments WHERE id = ? AND user_id = ?", [
     appointment.id,
-    DEMO_USER_ID
+    req.user.id
   ]);
   res.status(204).end();
 });

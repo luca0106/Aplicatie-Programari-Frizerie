@@ -1,4 +1,4 @@
--- BarberFlow Schema, Stage 10
+-- BarberFlow Schema, Stage 11
 -- Runs automatically on first boot of the MariaDB container
 -- (mounted into /docker-entrypoint-initdb.d via docker-compose.yml)
 
@@ -17,9 +17,9 @@ DROP TABLE IF EXISTS users;
 
 CREATE TABLE users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(100) NOT NULL,
+  nume VARCHAR(100) NOT NULL,
   email VARCHAR(255) NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL,
+  parola_hash VARCHAR(255) NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -55,15 +55,17 @@ INSERT INTO barbers (name) VALUES
   ('Madalin Plesa'),
   ('Alexandru Ionescu');
 
--- Stage 10: fixed demo user; full JWT authentication arrives in Stage 11
-INSERT INTO users (id, name, email, password_hash)
-VALUES (1, 'Demo Studio Manager', 'demo@barberflow.local', 'not-set-until-s11');
+-- Stage 11: Two demo accounts, password for both: parola123 (bcrypt cost 10, distinct salts)
+INSERT INTO users (id, nume, email, parola_hash) VALUES
+  (1, 'Alex Morgan', 'alex@barberflow.local', '$2b$10$VzsbbvSvX1xeCZ3joG3L7e0jIL8.A0Y8qCLnBtZ/F7RUq/Eh.dvp2'),
+  (2, 'Marcus Reed', 'marcus@barberflow.local', '$2b$10$HFA5AEE1YiIQ3gqqta6b9.yxY9arLAxWj9EVfMuje3PeDMuipcoEC');
 
--- Seed appointments (includes one with barber_id = NULL to demonstrate LEFT JOIN)
+-- Separate appointments per user to demonstrate strict multi-tenant data isolation
 INSERT INTO appointments (
   user_id, barber_id, clientName, done, tag, serviceName, duration, price, description, appointment_date, appointment_time
 ) VALUES
   (1, 1, 'Alexander Pierce', FALSE, 'Combo', 'Haircut & Beard Trim', 60, '85 RON', 'Includes wash and styling', '2026-12-08', '10:00'),
   (1, 1, 'Marcus Vance', TRUE, 'Haircut', 'Classic Haircut', 40, '60 RON', 'Includes wash and styling', '2026-12-08', '11:10'),
   (1, 2, 'Julian Mercer', FALSE, 'Beard', 'Beard Trim with Razor', 30, '30 RON', 'Straight razor contouring & hot towel', '2026-12-09', '14:00'),
-  (1, NULL, 'Daniel Sterling', FALSE, 'Haircut', 'Medium Haircut (Fade)', 60, '75 RON', 'Scissors and fade, includes wash and styling', '2026-12-12', '10:00');
+  (2, 3, 'Daniel Sterling', FALSE, 'Haircut', 'Medium Haircut (Fade)', 60, '75 RON', 'Scissors and fade, includes wash and styling', '2026-12-10', '15:00'),
+  (2, NULL, 'Sebastian Cole', FALSE, 'Combo', 'Double Haircut (x2)', 90, '120 RON', 'Two haircuts, includes wash and styling', '2026-12-12', '10:00');

@@ -150,6 +150,34 @@
   margin-top: auto;
 }
 
+/* Stage 11: authenticated user display and Log Out button */
+.user {
+  padding: 0 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--gold-light);
+  white-space: nowrap;
+}
+
+.logout {
+  background: transparent;
+  border: 1px solid var(--border-hover);
+  color: var(--text-primary);
+  border-radius: var(--radius-pill);
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.logout:hover {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: var(--btn-danger-border);
+  color: var(--btn-danger-text);
+}
+
 @media (max-width: 640px) {
   .inner {
     flex-direction: column;

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useAuth } from "../auth/useAuth.js";
 import styles from "./Layout.module.css";
 
 function temaInitiala() {
@@ -13,11 +14,18 @@ function navClass({ isActive }) {
 
 export default function Layout() {
   const [tema, setTema] = useState(temaInitiala);
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   function handleTema() {
     const noua = tema === "dark" ? "light" : "dark";
     setTema(noua);
     document.documentElement.dataset.theme = noua;
+  }
+
+  function handleLogout() {
+    logout();
+    navigate("/login");
   }
 
   return (
@@ -31,12 +39,36 @@ export default function Layout() {
 
           <div className={styles.controlsGroup}>
             <nav className={styles.nav} data-testid="nav">
-              <NavLink to="/" end className={navClass}>
-                Appointments
-              </NavLink>
+              {user && (
+                <NavLink to="/" end className={navClass}>
+                  Appointments
+                </NavLink>
+              )}
               <NavLink to="/about" className={navClass}>
                 About Studio
               </NavLink>
+              {user ? (
+                <>
+                  <span className={styles.user}>{user.name || user.nume}</span>
+                  <button
+                    type="button"
+                    className={styles.logout}
+                    onClick={handleLogout}
+                    data-testid="logout"
+                  >
+                    Log Out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <NavLink to="/login" className={navClass}>
+                    Sign In
+                  </NavLink>
+                  <NavLink to="/register" className={navClass}>
+                    Create Account
+                  </NavLink>
+                </>
+              )}
             </nav>
 
             <button

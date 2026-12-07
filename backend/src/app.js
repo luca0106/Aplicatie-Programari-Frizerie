@@ -2,6 +2,8 @@ import express from "express";
 import cors from "cors";
 import appointmentsRouter from "./routes/appointments.js";
 import barbersRouter from "./routes/barbers.js";
+import authRouter from "./routes/auth.js";
+import { requireAuth } from "./middleware/auth.js";
 
 const app = express();
 
@@ -16,8 +18,13 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-// Domain REST routes (matches tw.json resource "appointments" and categories "barbers")
-app.use("/appointments", appointmentsRouter);
+// Public authentication endpoints
+app.use("/auth", authRouter);
+
+// Protected domain REST routes: every /appointments request requires a valid JWT
+app.use("/appointments", requireAuth, appointmentsRouter);
+
+// Public studio specialists catalog
 app.use("/barbers", barbersRouter);
 
 // Unknown route catch-all (404)

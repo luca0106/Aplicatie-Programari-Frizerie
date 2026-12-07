@@ -1,0 +1,85 @@
+.wrap {
+  max-width: 440px;
+  margin: 16px auto;
+}
+
+.headerBlock {
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.subtitle {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  margin-top: 6px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.form input {
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-inner);
+  font: inherit;
+  font-size: 0.94rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+  background: var(--card-bg);
+  color: var(--text-primary);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.form input:focus {
+  outline: none;
+  border-color: var(--gold-primary);
+  box-shadow: 0 0 0 3px var(--gold-glow);
+}
+
+.submitBtn {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.alt {
+  margin-top: 18px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.alt a {
+  color: var(--gold-primary);
+  font-weight: 700;
+}
+
+.demo {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-inner);
+  background: var(--card-bg);
+  border: 1px dashed var(--border-hover);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.demo strong {
+  color: var(--gold-light);
+}
