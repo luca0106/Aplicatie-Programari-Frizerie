@@ -110,6 +110,16 @@ export function fetchBusySlots(date, barberId = null) {
   return request(`/barbers/busy?${params.toString()}`);
 }
 
+// 8. Recommend the least-loaded free specialist for a date, time, and duration
+export function fetchRecommendedBarber(date, time, duration = 40) {
+  const params = new URLSearchParams({
+    date,
+    time,
+    duration: String(duration)
+  });
+  return request(`/barbers/recommend?${params.toString()}`);
+}
+
 // Aliases for universal rubric & automated testing compatibility
 export const fetchTasks = fetchAppointments;
 export const fetchTask = fetchAppointment;

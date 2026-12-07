@@ -99,8 +99,14 @@ function isColliding(candidateStart, candidateDuration, existingStart, existingD
   return candidateStart < existingEnd + 10 && candidateEnd + 10 > existingStart;
 }
 
-// Generate intelligent available slots based on studio schedule and 10-minute break buffer
-function getAvailableTimeSlots(dateStr, duration, appointments = [], ignoreId = null) {
+// Generate intelligent available slots based on studio schedule, chair capacity, and 10-minute break buffer
+function getAvailableTimeSlots(
+  dateStr,
+  duration,
+  busySlots = [],
+  ignoreId = null,
+  capacity = 1
+) {
   const hours = getStudioHours(dateStr);
   if (!hours) return [];
 
@@ -108,7 +114,7 @@ function getAvailableTimeSlots(dateStr, duration, appointments = [], ignoreId = 
   const closingMinutes = hours.closeMinutes;
   const step = 20;
 
-  const dateAppointments = appointments
+  const dateAppointments = busySlots
     .filter((a) => a.id !== ignoreId && a.date === dateStr && !a.done)
     .map((a) => ({
       start: timeToMinutes(a.time),
@@ -132,10 +138,10 @@ function getAvailableTimeSlots(dateStr, duration, appointments = [], ignoreId = 
 
   const available = [];
   for (const start of sortedCandidates) {
-    const collides = dateAppointments.some((app) =>
+    const overlappingCount = dateAppointments.filter((app) =>
       isColliding(start, duration, app.start, app.duration)
-    );
-    if (!collides) {
+    ).length;
+    if (overlappingCount < capacity) {
       available.push(minutesToTime(start));
     }
   }
@@ -225,26 +231,24 @@ export default function AppointmentForm({
     getWeekOffsetForDate(todayStr, startDate)
   );
   const [userSelectedTime, setUserSelectedTime] = useState(initial?.time || "");
-  const [barberBusySlots, setBarberBusySlots] = useState([]);
+  const [studioBusySlots, setStudioBusySlots] = useState([]);
   const [eroare, setEroare] = useState("");
   const [trimite, setTrimite] = useState(false);
 
   const selectedService = SERVICES_CATALOG.find((s) => s.id === serviceId) || null;
   const effectiveService = selectedService || SERVICES_CATALOG[1];
 
-  // Fetch anonymized busy intervals for the selected barber & date across all studio users
+  // Fetch anonymized busy intervals across the studio (filtered by barberId when one is chosen)
   useEffect(() => {
-    if (!selectedDate || barberId === null) {
-      return;
-    }
+    if (!selectedDate) return;
 
     let ignore = false;
     fetchBusySlots(selectedDate, barberId)
       .then((slots) => {
-        if (!ignore) setBarberBusySlots(slots);
+        if (!ignore) setStudioBusySlots(slots);
       })
       .catch(() => {
-        if (!ignore) setBarberBusySlots([]);
+        if (!ignore) setStudioBusySlots([]);
       });
 
     return () => {
@@ -252,27 +256,28 @@ export default function AppointmentForm({
     };
   }, [selectedDate, barberId, appointments]);
 
-  // Dynamic available time slots for selected date, barber, and service duration
+  // Dynamic available slots: specific barber (capacity 1) or whole studio (capacity = total barbers)
   const availableSlots = useMemo(() => {
-    const busySource =
-      barberId !== null
-        ? barberBusySlots.filter(
-            (slot) =>
-              !(
-                initial &&
-                initial.date === slot.date &&
-                initial.time === slot.time &&
-                initial.barber_id === slot.barber_id
-              )
-          )
-        : appointments;
+    const filteredBusy = studioBusySlots.filter(
+      (slot) =>
+        !(
+          initial &&
+          initial.date === slot.date &&
+          initial.time === slot.time &&
+          initial.barber_id === slot.barber_id
+        )
+    );
+
+    const chairCapacity = barberId !== null ? 1 : Math.max(barbers.length, 1);
 
     const slots = getAvailableTimeSlots(
       selectedDate,
       effectiveService.duration,
-      busySource,
-      initial?.id ?? null
+      filteredBusy,
+      initial?.id ?? null,
+      chairCapacity
     );
+
     // Keep the appointment's original time selectable while editing the same date & barber
     if (
       initial?.time &&
@@ -283,7 +288,14 @@ export default function AppointmentForm({
       return [...slots, initial.time].sort();
     }
     return slots;
-  }, [selectedDate, barberId, barberBusySlots, effectiveService.duration, appointments, initial]);
+  }, [
+    selectedDate,
+    barberId,
+    barbers.length,
+    studioBusySlots,
+    effectiveService.duration,
+    initial
+  ]);
 
   // Selected time: user choice or first available slot
   const selectedTime = availableSlots.includes(userSelectedTime)
@@ -448,7 +460,7 @@ export default function AppointmentForm({
         )}
       </div>
 
-      {/* 3. Specialist / Barber (from MariaDB /barbers) */}
+      {/* 3. Specialist / Barber (from MariaDB /barbers; "Any Available" auto-assigns least busy on server) */}
       <div className={styles.formGroup}>
         <label htmlFor="appointment-barber-select" className={styles.label}>
           Specialist / Barber

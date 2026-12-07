@@ -1,6 +1,10 @@
 import { Router } from "express";
 import { pool } from "../db.js";
-import { getBusySlotsForDate } from "./barbers.js";
+import {
+  getBusySlotsForDate,
+  hasStudioCapacity,
+  pickLeastLoadedBarber
+} from "./barbers.js";
 import {
   hasScheduleCollision,
   parseId,
@@ -80,16 +84,6 @@ async function loadAppointment(req, res) {
   return appointment;
 }
 
-async function getActiveAppointmentsForDate(userId, dateStr) {
-  const [rows] = await pool.query(
-    `SELECT id, appointment_date AS date, appointment_time AS time, duration, done
-     FROM appointments
-     WHERE user_id = ? AND appointment_date = ? AND done = FALSE`,
-    [userId, dateStr]
-  );
-  return rows.map((row) => ({ ...row, done: Boolean(row.done) }));
-}
-
 // GET /appointments
 router.get("/", async (req, res) => {
   const [rows] = await pool.query(
@@ -113,16 +107,28 @@ router.post("/", async (req, res) => {
   }
 
   if (data.date && data.time && !data.done) {
-    // Check collisions for the chosen barber across all bookings (or within user's own if unassigned)
-    const sameDay =
-      data.barber_id !== null
-        ? await getBusySlotsForDate(data.date, data.barber_id)
-        : await getActiveAppointmentsForDate(req.user.id, data.date);
-    if (hasScheduleCollision(data, sameDay)) {
-      return res.status(400).json({
-        error:
-          "Selected time slot conflicts with an existing appointment (including the 10-minute studio break)"
-      });
+    if (data.barber_id !== null) {
+      // Specific specialist chosen: prevent double-booking that barber
+      const sameDay = await getBusySlotsForDate(data.date, data.barber_id);
+      if (hasScheduleCollision(data, sameDay)) {
+        return res.status(400).json({
+          error:
+            "Selected specialist is already booked at this time (including the 10-minute studio break)"
+        });
+      }
+    } else {
+      // "Any Available Specialist": automatically assign the least-loaded free barber
+      const assigned = await pickLeastLoadedBarber(
+        data.date,
+        data.time,
+        data.duration
+      );
+      if (!assigned) {
+        return res.status(400).json({
+          error: "All specialists are booked at this time slot"
+        });
+      }
+      data.barber_id = assigned.id;
     }
   }
 
@@ -168,14 +174,17 @@ router.patch("/:id", async (req, res) => {
 
   const merged = { ...appointment, ...data };
   if (merged.date && merged.time && !merged.done) {
-    const sameDay =
-      merged.barber_id !== null
-        ? await getBusySlotsForDate(merged.date, merged.barber_id)
-        : await getActiveAppointmentsForDate(req.user.id, merged.date);
-    if (hasScheduleCollision(merged, sameDay, appointment.id)) {
+    if (merged.barber_id !== null) {
+      const sameDay = await getBusySlotsForDate(merged.date, merged.barber_id);
+      if (hasScheduleCollision(merged, sameDay, appointment.id)) {
+        return res.status(400).json({
+          error:
+            "Selected specialist is already booked at this time (including the 10-minute studio break)"
+        });
+      }
+    } else if (!(await hasStudioCapacity(merged, appointment.id))) {
       return res.status(400).json({
-        error:
-          "Selected time slot conflicts with an existing appointment (including the 10-minute studio break)"
+        error: "All studio chairs are booked at this time slot"
       });
     }
   }
