@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import appointmentsRouter from "./routes/appointments.js";
+import barbersRouter from "./routes/barbers.js";
 
 const app = express();
 
@@ -15,8 +16,9 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-// Domain REST routes (matches tw.json resource "appointments")
+// Domain REST routes (matches tw.json resource "appointments" and categories "barbers")
 app.use("/appointments", appointmentsRouter);
+app.use("/barbers", barbersRouter);
 
 // Unknown route catch-all (404)
 app.use((req, res) => {
@@ -26,6 +28,11 @@ app.use((req, res) => {
 // Centralized error handler (Express 5 forwards async errors here automatically;
 // 4 parameters are required so Express recognizes it as an error middleware)
 app.use((err, req, res, _next) => {
+  // Foreign key constraint violation, e.g. non-existent barber_id
+  if (err.code === "ER_NO_REFERENCED_ROW_2") {
+    return res.status(400).json({ error: "Selected barber does not exist" });
+  }
+
   console.error(err);
   const status = err.status || 500;
   res.status(status).json({

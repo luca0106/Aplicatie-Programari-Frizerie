@@ -19,6 +19,7 @@ export default function AppointmentCard({
 
   const isDone = item.done !== undefined ? item.done : Boolean(item.gata);
   const clientName = item.clientName || item.titlu || item.title || "Client";
+  const barberName = item.barber_name || item.barber || null;
   const initials = getInitials(clientName);
   const prettyDate = formatDateShort(item.date);
 
@@ -68,6 +69,9 @@ export default function AppointmentCard({
                 {ETICHETE_TAG[item.tag] || item.tag}
               </span>
             )}
+            {barberName && (
+              <span className={styles.barberPill}>{barberName}</span>
+            )}
           </div>
 
           {item.serviceName && (
@@ -90,21 +94,19 @@ export default function AppointmentCard({
             </p>
           )}
 
-          {item.barber && (
-            <p className={styles.barberAssigned}>
-              <svg
-                className={styles.iconSvg}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-              Specialist: <strong>{item.barber}</strong>
-            </p>
-          )}
+          <p className={styles.barberAssigned}>
+            <svg
+              className={styles.iconSvg}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+              <circle cx="12" cy="7" r="4" />
+            </svg>
+            Specialist: <strong>{barberName ?? "Any Available Specialist"}</strong>
+          </p>
         </div>
       </div>
 

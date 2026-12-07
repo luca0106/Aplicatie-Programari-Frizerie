@@ -1,0 +1,30 @@
+# Development database (MariaDB 11.4).
+# Start:  docker compose up -d
+# Stop:   docker compose down
+# Reset:  docker compose down -v  (deletes data volume and re-runs schema.sql)
+services:
+  db:
+    image: mariadb:11.4
+    container_name: barberflow-db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env}
+      MARIADB_DATABASE: ${DB_NAME:-barberflow}
+      MARIADB_USER: ${DB_USER:-barberflow}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    volumes:
+      # Data persists here across container restarts
+      - db_data:/var/lib/mysql
+      # Runs automatically once on first boot, while the volume is empty
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+volumes:
+  db_data:

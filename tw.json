@@ -3,6 +3,8 @@
   "title": "clientName",
   "done": "done",
   "sample": {
-    "tag": "Combo"
-  }
+    "tag": "Combo",
+    "barber_id": 1
+  },
+  "categories": "barbers"
 }

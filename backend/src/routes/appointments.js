@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { pool } from "../db.js";
 import {
   hasScheduleCollision,
   parseId,
@@ -7,117 +8,146 @@ import {
 
 const router = Router();
 
-// Stage 9: data lives in memory and resets on server restart (Stage 10 moves it to MariaDB)
-let appointments = [
-  {
-    id: 1,
-    clientName: "Alexander Pierce",
-    title: "Alexander Pierce",
-    tag: "Combo",
-    serviceName: "Haircut & Beard Trim",
-    duration: 60,
-    price: "85 RON",
-    desc: "Includes wash and styling",
-    barber: "Nicholas Andrei",
-    date: "2026-11-24",
-    time: "10:00",
-    done: false
-  },
-  {
-    id: 2,
-    clientName: "Marcus Vance",
-    title: "Marcus Vance",
-    tag: "Haircut",
-    serviceName: "Classic Haircut",
-    duration: 40,
-    price: "60 RON",
-    desc: "Includes wash and styling",
-    barber: "Nicholas Andrei",
-    date: "2026-11-24",
-    time: "11:10",
-    done: true
-  },
-  {
-    id: 3,
-    clientName: "Julian Mercer",
-    title: "Julian Mercer",
-    tag: "Beard",
-    serviceName: "Beard Trim with Razor",
-    duration: 30,
-    price: "30 RON",
-    desc: "Straight razor contouring & hot towel",
-    barber: "Nicholas Andrei",
-    date: "2026-11-25",
-    time: "14:00",
-    done: false
-  },
-  {
-    id: 4,
-    clientName: "Daniel Sterling",
-    title: "Daniel Sterling",
-    tag: "Haircut",
-    serviceName: "Medium Haircut (Fade)",
-    duration: 60,
-    price: "75 RON",
-    desc: "Scissors and fade, includes wash and styling",
-    barber: "Nicholas Andrei",
-    date: "2026-11-28",
-    time: "10:00",
-    done: false
-  }
-];
-let nextId = 5;
+// Stage 10: fixed demo user. In Stage 11 this is replaced by req.user.id from JWT.
+const DEMO_USER_ID = 1;
 
-// Validates :id and finds the appointment index, or sends 400 / 404
-function findAppointmentIndex(req, res) {
+// Explicit allowlist mapping validated JS fields -> SQL column identifiers
+const FIELD_TO_COLUMN = {
+  clientName: "clientName",
+  done: "done",
+  tag: "tag",
+  barber_id: "barber_id",
+  serviceName: "serviceName",
+  duration: "duration",
+  price: "price",
+  desc: "description",
+  date: "appointment_date",
+  time: "appointment_time"
+};
+
+// LEFT JOIN with barbers so every appointment includes barber_name (or null if unassigned)
+const SELECT_APPOINTMENT = `
+  SELECT
+    a.id,
+    a.clientName,
+    a.done,
+    a.tag,
+    a.barber_id,
+    b.name AS barber_name,
+    a.serviceName,
+    a.duration,
+    a.price,
+    a.description AS \`desc\`,
+    a.appointment_date AS date,
+    a.appointment_time AS time,
+    a.created_at
+  FROM appointments a
+  LEFT JOIN barbers b ON b.id = a.barber_id
+`;
+
+// MariaDB stores BOOLEAN as 0 or 1; convert to real boolean for the frontend
+function mapAppointment(row) {
+  return {
+    ...row,
+    title: row.clientName,
+    barber: row.barber_name,
+    done: Boolean(row.done)
+  };
+}
+
+async function getAppointment(id, userId) {
+  const [rows] = await pool.query(
+    `${SELECT_APPOINTMENT} WHERE a.id = ? AND a.user_id = ?`,
+    [id, userId]
+  );
+  return rows.length ? mapAppointment(rows[0]) : null;
+}
+
+// Validates :id and loads the row from MariaDB, or sends 400 / 404
+async function loadAppointment(req, res) {
   const id = parseId(req.params.id);
   if (!id) {
     res.status(400).json({ error: "Invalid ID" });
-    return -1;
+    return null;
   }
 
-  const index = appointments.findIndex((a) => a.id === id);
-  if (index === -1) {
+  const appointment = await getAppointment(id, DEMO_USER_ID);
+  if (!appointment) {
     res.status(404).json({ error: "Appointment not found" });
+    return null;
   }
-  return index;
+  return appointment;
+}
+
+async function getActiveAppointmentsForDate(userId, dateStr) {
+  const [rows] = await pool.query(
+    `SELECT id, appointment_date AS date, appointment_time AS time, duration, done
+     FROM appointments
+     WHERE user_id = ? AND appointment_date = ? AND done = FALSE`,
+    [userId, dateStr]
+  );
+  return rows.map((row) => ({ ...row, done: Boolean(row.done) }));
 }
 
 // GET /appointments
-router.get("/", (req, res) => {
-  res.json(appointments);
+router.get("/", async (req, res) => {
+  const [rows] = await pool.query(
+    `${SELECT_APPOINTMENT} WHERE a.user_id = ? ORDER BY a.done ASC, a.created_at DESC, a.id DESC`,
+    [DEMO_USER_ID]
+  );
+  res.json(rows.map(mapAppointment));
 });
 
 // GET /appointments/:id
-router.get("/:id", (req, res) => {
-  const index = findAppointmentIndex(req, res);
-  if (index === -1) return;
-  res.json(appointments[index]);
+router.get("/:id", async (req, res) => {
+  const appointment = await loadAppointment(req, res);
+  if (appointment) res.json(appointment);
 });
 
 // POST /appointments
-router.post("/", (req, res) => {
+router.post("/", async (req, res) => {
   const { errors, data } = validateAppointment(req.body ?? {});
   if (errors.length > 0) {
     return res.status(400).json({ error: errors.join("; ") });
   }
 
-  if (hasScheduleCollision(data, appointments)) {
-    return res.status(400).json({
-      error:
-        "Selected time slot conflicts with an existing appointment (including the 10-minute studio break)"
-    });
+  if (data.date && data.time && !data.done) {
+    const sameDay = await getActiveAppointmentsForDate(DEMO_USER_ID, data.date);
+    if (hasScheduleCollision(data, sameDay)) {
+      return res.status(400).json({
+        error:
+          "Selected time slot conflicts with an existing appointment (including the 10-minute studio break)"
+      });
+    }
   }
 
-  const appointment = { id: nextId++, ...data };
-  appointments.push(appointment);
-  res.status(201).json(appointment);
+  // Parameterized query (?): user data travels separately from SQL -> no SQL injection
+  const [result] = await pool.query(
+    `INSERT INTO appointments
+      (user_id, barber_id, clientName, done, tag, serviceName, duration, price, description, appointment_date, appointment_time)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      DEMO_USER_ID,
+      data.barber_id,
+      data.clientName,
+      data.done,
+      data.tag,
+      data.serviceName,
+      data.duration,
+      data.price,
+      data.desc,
+      data.date,
+      data.time
+    ]
+  );
+
+  res.status(201).json(await getAppointment(result.insertId, DEMO_USER_ID));
 });
 
 // PATCH /appointments/:id (partial update)
-router.patch("/:id", (req, res) => {
-  const index = findAppointmentIndex(req, res);
-  if (index === -1) return;
+router.patch("/:id", async (req, res) => {
+  const appointment = await loadAppointment(req, res);
+  if (!appointment) return;
 
   const { errors, data } = validateAppointment(req.body ?? {}, {
     partial: true
@@ -126,24 +156,40 @@ router.patch("/:id", (req, res) => {
     return res.status(400).json({ error: errors.join("; ") });
   }
 
-  const updated = { ...appointments[index], ...data };
-  if (hasScheduleCollision(updated, appointments, updated.id)) {
-    return res.status(400).json({
-      error:
-        "Selected time slot conflicts with an existing appointment (including the 10-minute studio break)"
-    });
+  const fields = Object.keys(data).filter((key) => FIELD_TO_COLUMN[key]);
+  if (fields.length === 0) {
+    return res.status(400).json({ error: "Nothing to update" });
   }
 
-  appointments[index] = updated;
-  res.json(appointments[index]);
+  const merged = { ...appointment, ...data };
+  if (merged.date && merged.time && !merged.done) {
+    const sameDay = await getActiveAppointmentsForDate(DEMO_USER_ID, merged.date);
+    if (hasScheduleCollision(merged, sameDay, appointment.id)) {
+      return res.status(400).json({
+        error:
+          "Selected time slot conflicts with an existing appointment (including the 10-minute studio break)"
+      });
+    }
+  }
+
+  const setClause = fields.map((key) => `${FIELD_TO_COLUMN[key]} = ?`).join(", ");
+  await pool.query(
+    `UPDATE appointments SET ${setClause} WHERE id = ? AND user_id = ?`,
+    [...fields.map((key) => data[key]), appointment.id, DEMO_USER_ID]
+  );
+
+  res.json(await getAppointment(appointment.id, DEMO_USER_ID));
 });
 
 // DELETE /appointments/:id
-router.delete("/:id", (req, res) => {
-  const index = findAppointmentIndex(req, res);
-  if (index === -1) return;
+router.delete("/:id", async (req, res) => {
+  const appointment = await loadAppointment(req, res);
+  if (!appointment) return;
 
-  appointments.splice(index, 1);
+  await pool.query("DELETE FROM appointments WHERE id = ? AND user_id = ?", [
+    appointment.id,
+    DEMO_USER_ID
+  ]);
   res.status(204).end();
 });
 

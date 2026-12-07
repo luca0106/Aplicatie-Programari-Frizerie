@@ -51,9 +51,15 @@ export function deleteAppointment(id) {
   });
 }
 
+// 6. Read studio barbers list (Stage 10)
+export function fetchBarbers() {
+  return request("/barbers");
+}
+
 // Aliases for universal rubric & automated testing compatibility
 export const fetchTasks = fetchAppointments;
 export const fetchTask = fetchAppointment;
 export const createTask = createAppointment;
 export const updateTask = updateAppointment;
 export const deleteTask = deleteAppointment;
+export const fetchCategorii = fetchBarbers;

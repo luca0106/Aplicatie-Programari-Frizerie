@@ -20,6 +20,22 @@ function getTodayDate() {
   return formatDateToISO(new Date());
 }
 
+// Compute week offset between todayStr's week and targetDateStr's week
+function getWeekOffsetForDate(todayStr, targetDateStr) {
+  if (!targetDateStr) return 0;
+  const today = parseISODate(todayStr);
+  const target = parseISODate(targetDateStr);
+  const mondayOf = (dt) => {
+    const copy = new Date(dt);
+    copy.setDate(copy.getDate() - ((copy.getDay() + 6) % 7));
+    return copy;
+  };
+  const diffDays = Math.round(
+    (mondayOf(target).getTime() - mondayOf(today).getTime()) / (1000 * 60 * 60 * 24)
+  );
+  return Math.round(diffDays / 7);
+}
+
 // Barbershop Working Hours:
 // - Monday (1) & Sunday (0): CLOSED (Day off)
 // - Tuesday – Friday (2 - 5): 10:00 – 19:00
@@ -83,7 +99,7 @@ function isColliding(candidateStart, candidateDuration, existingStart, existingD
 }
 
 // Generate intelligent available slots based on studio schedule and 10-minute break buffer
-function getAvailableTimeSlots(dateStr, duration, appointments = []) {
+function getAvailableTimeSlots(dateStr, duration, appointments = [], ignoreId = null) {
   const hours = getStudioHours(dateStr);
   if (!hours) return [];
 
@@ -92,7 +108,7 @@ function getAvailableTimeSlots(dateStr, duration, appointments = []) {
   const step = 20;
 
   const dateAppointments = appointments
-    .filter((a) => a.date === dateStr && !a.done)
+    .filter((a) => a.id !== ignoreId && a.date === dateStr && !a.done)
     .map((a) => ({
       start: timeToMinutes(a.time),
       duration: a.duration || 40
@@ -155,6 +171,14 @@ function getDaysOfWeek(baseDateStr, weekOffset = 0) {
   return days;
 }
 
+function findInitialServiceId(initial) {
+  if (!initial) return "";
+  const byName = SERVICES_CATALOG.find((s) => s.name === initial.serviceName);
+  if (byName) return byName.id;
+  const byTag = SERVICES_CATALOG.find((s) => s.tag === initial.tag);
+  return byTag ? byTag.id : "";
+}
+
 // Client-side validation
 function valideaza(nume, isClosed, availableSlotsCount) {
   const t = (nume || "").trim();
@@ -173,25 +197,57 @@ function valideaza(nume, isClosed, availableSlotsCount) {
   return "";
 }
 
-export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] }) {
+// Reusable for both creating (AppointmentsPage) and editing (AppointmentDetailPage).
+export default function AppointmentForm({
+  barbers = [],
+  appointments = [],
+  initial = null,
+  onSubmit,
+  onAdd,
+  onCreeaza,
+  submitLabel = "",
+  resetAfterSave = true,
+  showStatus = false
+}) {
+  const isEditing = Boolean(initial);
   const todayStr = useMemo(() => getTodayDate(), []);
   const initialOpenDate = useMemo(() => getFirstOpenDate(todayStr), [todayStr]);
 
-  const [clientName, setClientName] = useState("");
-  const [serviceId, setServiceId] = useState(""); // default unselected in UI
-  const [selectedDate, setSelectedDate] = useState(initialOpenDate);
-  const [weekOffset, setWeekOffset] = useState(0);
-  const [userSelectedTime, setUserSelectedTime] = useState("");
+  const startDate = initial?.date || initialOpenDate;
+
+  const [clientName, setClientName] = useState(initial?.clientName || "");
+  const [serviceId, setServiceId] = useState(() => findInitialServiceId(initial));
+  const [barberId, setBarberId] = useState(initial?.barber_id ?? null);
+  const [done, setDone] = useState(Boolean(initial?.done));
+  const [selectedDate, setSelectedDate] = useState(startDate);
+  const [weekOffset, setWeekOffset] = useState(() =>
+    getWeekOffsetForDate(todayStr, startDate)
+  );
+  const [userSelectedTime, setUserSelectedTime] = useState(initial?.time || "");
   const [eroare, setEroare] = useState("");
   const [trimite, setTrimite] = useState(false);
 
   const selectedService = SERVICES_CATALOG.find((s) => s.id === serviceId) || null;
   const effectiveService = selectedService || SERVICES_CATALOG[1];
 
-  // Dynamic available time slots for selected date and service duration
+  // Dynamic available time slots for selected date and service duration (excluding self when editing)
   const availableSlots = useMemo(() => {
-    return getAvailableTimeSlots(selectedDate, effectiveService.duration, appointments);
-  }, [selectedDate, effectiveService.duration, appointments]);
+    const slots = getAvailableTimeSlots(
+      selectedDate,
+      effectiveService.duration,
+      appointments,
+      initial?.id ?? null
+    );
+    // Keep the appointment's original time selectable while editing the same date
+    if (
+      initial?.time &&
+      initial?.date === selectedDate &&
+      !slots.includes(initial.time)
+    ) {
+      return [...slots, initial.time].sort();
+    }
+    return slots;
+  }, [selectedDate, effectiveService.duration, appointments, initial]);
 
   // Selected time: user choice or first available slot
   const selectedTime = availableSlots.includes(userSelectedTime)
@@ -245,28 +301,31 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
     setEroare("");
 
     try {
-      const callback = onAdd || onCreeaza;
+      const callback = onSubmit || onAdd || onCreeaza;
       if (callback) {
         await callback({
           clientName: clientName.trim(),
-          title: clientName.trim(),
           tag: effectiveService.tag,
+          barber_id: barberId,
+          done,
           serviceName: effectiveService.name,
           duration: effectiveService.duration,
           price: effectiveService.price,
           desc: effectiveService.desc,
-          barber: "Nicholas Andrei",
           date: selectedDate,
-          time: selectedTime,
-          done: false
+          time: selectedTime
         });
       }
 
-      setClientName("");
-      setServiceId("");
-      setUserSelectedTime("");
+      if (resetAfterSave) {
+        setClientName("");
+        setServiceId("");
+        setBarberId(null);
+        setDone(false);
+        setUserSelectedTime("");
+      }
     } catch (err) {
-      setEroare(err.message || "Failed to create appointment.");
+      setEroare(err.message || "Failed to save appointment.");
     } finally {
       setTrimite(false);
     }
@@ -278,6 +337,14 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
     day: "numeric"
   });
 
+  const buttonText = trimite
+    ? "Saving..."
+    : submitLabel
+    ? submitLabel
+    : serviceId
+    ? `Book Appointment for ${selectedTime}`
+    : "Book Appointment";
+
   return (
     <form
       className={styles.form}
@@ -285,11 +352,16 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
       noValidate
       data-testid="form"
     >
-      <div className={styles.headerGroup}>
-        <h3 className={styles.heading}>New Appointment</h3>
-        <p className={styles.subheading}>Book an executive grooming slot with real-time schedule sync</p>
-      </div>
+      {!isEditing && (
+        <div className={styles.headerGroup}>
+          <h3 className={styles.heading}>New Appointment</h3>
+          <p className={styles.subheading}>
+            Book an executive grooming slot with real-time schedule sync
+          </p>
+        </div>
+      )}
 
+      {/* 1. Client Name */}
       <div className={styles.formGroup}>
         <label htmlFor="appointment-client-input" className={styles.label}>
           Client Name <span className={styles.requiredStar}>*</span>
@@ -297,10 +369,10 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
         <input
           id="appointment-client-input"
           type="text"
-          className={styles.input}
-          placeholder="e.g. Andrew Smith"
+          className={`${styles.input} ${eroare ? styles.inputError : ""}`}
           value={clientName}
           onChange={handleChange}
+          placeholder="e.g. Alexander Pierce"
           maxLength={100}
           aria-invalid={Boolean(eroare)}
           aria-describedby={eroare ? "form-error-message" : undefined}
@@ -308,9 +380,10 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
         />
       </div>
 
+      {/* 2. Service Package (also supplies the tag ENUM via data-testid="form-tag") */}
       <div className={styles.formGroup}>
         <label htmlFor="appointment-service-select" className={styles.label}>
-          Service Package <span className={styles.requiredStar}>*</span>
+          Service Package
         </label>
         <select
           id="appointment-service-select"
@@ -320,39 +393,61 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
           data-testid="form-tag"
         >
           <option value="">-- Select a service package --</option>
-          {SERVICES_CATALOG.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name} ({formatDurationLabel(s.duration)} — {s.price})
+          {SERVICES_CATALOG.map((service) => (
+            <option key={service.id} value={service.id}>
+              {service.name} ({formatDurationLabel(service.duration)} • {service.price})
             </option>
           ))}
         </select>
 
         {selectedService && (
-          <div className={styles.metaHint}>
-            <span className={styles.hintPill}>⏱ {formatDurationLabel(selectedService.duration)}</span>
-            <span className={styles.hintPill}>💰 {selectedService.price}</span>
-            {selectedService.desc && <span className={styles.hintDesc}>{selectedService.desc}</span>}
+          <div className={styles.serviceCardPreview}>
+            <div className={styles.servicePreviewTop}>
+              <span className={styles.servicePreviewName}>{selectedService.name}</span>
+              <span className={styles.servicePreviewPrice}>{selectedService.price}</span>
+            </div>
+            <p className={styles.servicePreviewDesc}>{selectedService.desc}</p>
+            <div className={styles.servicePreviewMeta}>
+              <span className={styles.servicePreviewDuration}>
+                Duration: {formatDurationLabel(selectedService.duration)}
+              </span>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Conditional: Only show schedule & time slots AFTER a service is selected */}
-      {!serviceId ? (
-        <div className={styles.emptyPlaceholder}>
-          <span className={styles.placeholderIcon}>✂️</span>
-          <p className={styles.placeholderText}>Please choose a service package above</p>
-          <span className={styles.placeholderSub}>
-            Opening Hours: Tue – Fri (10:00 – 19:00) • Sat (09:00 – 15:00)
-          </span>
-        </div>
-      ) : (
-        <div className={styles.scheduleGroup}>
-          <div className={styles.weekNavBar}>
+      {/* 3. Specialist / Barber (from MariaDB /barbers) */}
+      <div className={styles.formGroup}>
+        <label htmlFor="appointment-barber-select" className={styles.label}>
+          Specialist / Barber
+        </label>
+        <select
+          id="appointment-barber-select"
+          className={styles.select}
+          value={barberId ?? ""}
+          onChange={(e) => {
+            setBarberId(e.target.value === "" ? null : Number(e.target.value));
+            if (eroare) setEroare("");
+          }}
+          data-testid="form-barber_id"
+        >
+          <option value="">Any Available Specialist</option>
+          {barbers.map((barber) => (
+            <option key={barber.id} value={barber.id}>
+              {barber.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* 4. Interactive Date & Time Slot Picker (shown once a service is selected or in edit mode) */}
+      {(selectedService || isEditing) && (
+        <div className={styles.scheduleSection}>
+          <div className={styles.weekNavRow}>
             <button
               type="button"
               className={styles.btnWeekNav}
               onClick={() => handleWeekChange(weekOffset - 1)}
-              aria-label="Previous week"
             >
               ‹ Prev
             </button>
@@ -361,7 +456,6 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
               type="button"
               className={styles.btnWeekNav}
               onClick={() => handleWeekChange(weekOffset + 1)}
-              aria-label="Next week"
             >
               Next ›
             </button>
@@ -369,13 +463,13 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
 
           <div className={styles.weekDaysStrip}>
             {daysOfWeek.map((day) => {
-              const isSelected = selectedDate === day.isoDate;
+              const isActive = day.isoDate === selectedDate;
               return (
                 <button
                   key={day.isoDate}
                   type="button"
-                  className={`${styles.dayCardBtn} ${day.isClosed ? styles.closed : ""} ${
-                    isSelected ? styles.active : ""
+                  className={`${styles.dayCardBtn} ${isActive ? styles.active : ""} ${
+                    day.isClosed ? styles.closed : ""
                   }`}
                   disabled={day.isClosed}
                   onClick={() => {
@@ -409,14 +503,16 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
               )}
             </div>
             {!isSelectedDateClosed && (
-              <span className={styles.slotsCountPill}>{availableSlots.length} available</span>
+              <span className={styles.slotsCountPill}>
+                {availableSlots.length} available
+              </span>
             )}
           </div>
 
           <div className={styles.timeSlotsContainer}>
             {isSelectedDateClosed ? (
               <div className={`${styles.noSlotsBox} ${styles.closedDayBox}`}>
-                <p className={styles.noSlotsMsg}>Studio Closed on Mondays & Sundays</p>
+                <p className={styles.noSlotsMsg}>Studio Closed on Mondays &amp; Sundays</p>
                 <span className={styles.noSlotsSub}>
                   Working hours: Tue – Fri (10:00 – 19:00), Sat (09:00 – 15:00)
                 </span>
@@ -436,7 +532,9 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
                     <button
                       key={slot}
                       type="button"
-                      className={`${styles.timeSlotCard} ${isSelected ? styles.selected : ""}`}
+                      className={`${styles.timeSlotCard} ${
+                        isSelected ? styles.selected : ""
+                      }`}
                       onClick={() => {
                         setUserSelectedTime(slot);
                         if (eroare) setEroare("");
@@ -445,10 +543,14 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
                     >
                       <div className={styles.slotLeftCol}>
                         <span className={styles.slotTimeBold}>{slot}</span>
-                        {isSelected && <span className={styles.slotActiveBadge}>✓ Selected</span>}
+                        {isSelected && (
+                          <span className={styles.slotActiveBadge}>✓ Selected</span>
+                        )}
                       </div>
                       <div className={styles.slotRightCol}>
-                        <span className={styles.slotPriceLabel}>{effectiveService.price}</span>
+                        <span className={styles.slotPriceLabel}>
+                          {effectiveService.price}
+                        </span>
                         <span className={styles.slotArrow}>›</span>
                       </div>
                     </button>
@@ -458,6 +560,19 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
             )}
           </div>
         </div>
+      )}
+
+      {/* 5. Completed Status Checkbox (shown only in Edit mode) */}
+      {showStatus && (
+        <label className={styles.checkboxRow}>
+          <input
+            type="checkbox"
+            checked={done}
+            onChange={(e) => setDone(e.target.checked)}
+            data-testid="form-done"
+          />
+          <span>Completed session</span>
+        </label>
       )}
 
       {eroare && (
@@ -477,11 +592,7 @@ export default function AppointmentForm({ onAdd, onCreeaza, appointments = [] })
         disabled={trimite}
         data-testid="form-submit"
       >
-        {trimite
-          ? "Saving..."
-          : serviceId
-          ? `Book Appointment for ${selectedTime}`
-          : "Book Appointment"}
+        {buttonText}
       </button>
     </form>
   );

@@ -18,39 +18,56 @@ The application manages appointment entities. Each record consists of the follow
 | **Service Tag (`tag`)** | Text / Enum | Categorization tag: `Haircut`, `Beard`, `Combo`. |
 
 ### Initial Dataset
-The application uses an in-memory seed dataset served by the Express backend (`backend/src/routes/appointments.js`; Stage 10 moves persistence to MariaDB):
-1. **Alexander Pierce** - Upcoming (`done: false`) - *Haircut & Beard Trim* (60 min, 85 RON) - Tag: `Combo`
-2. **Marcus Vance** - Completed (`done: true`) - *Classic Haircut* (40 min, 60 RON) - Tag: `Haircut`
-3. **Julian Mercer** - Upcoming (`done: false`) - *Beard Trim with Razor* (30 min, 30 RON) - Tag: `Beard`
-4. **Daniel Sterling** - Upcoming (`done: false`) - *Medium Haircut (Fade)* (60 min, 75 RON) - Tag: `Haircut`
+The application persists data in **MariaDB 11.4** (`database/schema.sql`) across three normalized tables (`users`, `barbers`, `appointments`), with 3 seeded specialists (`Nicholas Andrei`, `Madalin Plesa`, `Alexandru Ionescu`) and 4 initial appointments:
+1. **Alexander Pierce** - Upcoming (`done: false`) - *Haircut & Beard Trim* (60 min, 85 RON) - Specialist: *Nicholas Andrei* - Tag: `Combo`
+2. **Marcus Vance** - Completed (`done: true`) - *Classic Haircut* (40 min, 60 RON) - Specialist: *Nicholas Andrei* - Tag: `Haircut`
+3. **Julian Mercer** - Upcoming (`done: false`) - *Beard Trim with Razor* (30 min, 30 RON) - Specialist: *Madalin Plesa* - Tag: `Beard`
+4. **Daniel Sterling** - Upcoming (`done: false`) - *Medium Haircut (Fade)* (60 min, 75 RON) - Specialist: *Any Available Specialist* (`NULL`, demonstrating `LEFT JOIN`) - Tag: `Haircut`
 
 ---
 
-## Stage 9: own backend
-`json-server` is gone. The API is an Express 5 server in `backend/`, with REST routes for `/appointments`, server-side whitelist validation (including studio working hours and 10-minute collision checks), centralized error handling, `/health` endpoint, and CORS configured for `http://localhost:5173`. Data is still kept in memory and resets on restart (Stage 10 moves it to MariaDB).
+## Stage 10: MariaDB and full CRUD
+MariaDB runs in Docker (`docker-compose.yml`). Data lives in three relational tables (`users`, `barbers`, `appointments`) with primary keys, foreign keys (`ON DELETE CASCADE`, `ON DELETE SET NULL`), `ENUM`, `BOOLEAN`, parameterized SQL queries (`mysql2/promise` connection pool), and a `LEFT JOIN` that brings `barber_name` with every appointment. Editing and deleting are available directly from the detail page (`/appointments/:id`), reusing `AppointmentForm`.
 
 ## How to run
 ```bash
-cd backend && npm install && npm run dev    # terminal 1, port 3001
-cd frontend && npm install && npm run dev   # terminal 2, port 5173
+# 1. Configure secrets and start MariaDB (Docker Desktop required)
+cp .env.example .env
+docker compose up -d
+
+# 2. Start Express backend (terminal 1, port 3001)
+cd backend
+cp .env.example .env
+npm install
+npm run dev
+
+# 3. Start Vite React frontend (terminal 2, port 5173)
+cd frontend
+npm install
+npm run dev
 ```
 Then open `http://localhost:5173` in your browser.
+
+To reset the database back to the initial `database/schema.sql` seed data:
+```bash
+docker compose down -v
+docker compose up -d
+```
 
 ### Testing the API directly (`curl`)
 ```bash
 curl -s -w ' -> %{http_code}\n' http://localhost:3001/health
+curl -s -w ' -> %{http_code}\n' http://localhost:3001/barbers
 curl -s -w ' -> %{http_code}\n' http://localhost:3001/appointments
 curl -s -w ' -> %{http_code}\n' -X POST http://localhost:3001/appointments \
   -H "Content-Type: application/json" \
-  -d '{"clientName":"From curl","tag":"Combo"}'
+  -d '{"clientName":"From curl","tag":"Combo","barber_id":1}'
 curl -s -w ' -> %{http_code}\n' -X POST http://localhost:3001/appointments \
   -H "Content-Type: application/json" \
-  -d '{"clientName":""}'
-curl -s -w ' -> %{http_code}\n' -X PATCH http://localhost:3001/appointments/5 \
+  -d '{"clientName":"Bad FK","barber_id":99}'
+curl -s -w ' -> %{http_code}\n' -X POST http://localhost:3001/appointments \
   -H "Content-Type: application/json" \
-  -d '{"done":true}'
-curl -s -w ' -> %{http_code}\n' http://localhost:3001/appointments/999
-curl -s -w ' -> %{http_code}\n' -X DELETE http://localhost:3001/appointments/5
+  -d "{\"clientName\":\"x'); DROP TABLE appointments; --\"}"
 ```
 
 ## Status
@@ -59,7 +76,13 @@ curl -s -w ' -> %{http_code}\n' -X DELETE http://localhost:3001/appointments/5
 - [x] Stage 7: form and validation
 - [x] Stage 8: routing and detail page
 - [x] Stage 9: own backend with Express
-- [ ] Stage 10: MariaDB and full CRUD
+- [x] Stage 10: MariaDB and full CRUD
+- [ ] Stage 11: authentication with JWT
+
+---
+
+## Stage 9: own backend
+`json-server` is gone. The API is an Express 5 server in `backend/`, with REST routes for `/appointments`, server-side whitelist validation (including studio working hours and 10-minute collision checks), centralized error handling, `/health` endpoint, and CORS configured for `http://localhost:5173`.
 
 ---
 
@@ -111,9 +134,9 @@ The vanilla HTML/CSS/JS mockups and initial implementation from previous stages 
 
 | Tool Utilized | Application Area |
 | :--- | :--- |
-| **Google Gemini** | Assisted in architecting CSS Grid and Flexbox responsive dashboard layout for Stage 1, pure JavaScript data logic and algorithms for Stage 2, Vite + React scaffolding in Stage 3, component-based UI rendering with props and conditional states in Stage 4, local state management with immutable updates and CSS theme switching in Stage 5, mock REST API integration with json-server, useEffect data loading, and loading/error states handling in Stage 6, controlled form inputs with client-side validation, full REST API persistence (POST, PATCH, DELETE), and automated testid contracts in Stage 7, multi-page SPA routing with React Router (`Layout`, `Outlet`, `NavLink`, `useParams`), dynamic detail page, 404 route handling, and CSS Modules architecture in Stage 8, and custom Node.js + Express 5 REST backend (`backend/`), server-side whitelist & schedule validation, CORS configuration, centralized error handling, and `json-server` removal in Stage 9. |
+| **Google Gemini** | Assisted in architecting CSS Grid and Flexbox responsive dashboard layout for Stage 1, pure JavaScript data logic and algorithms for Stage 2, Vite + React scaffolding in Stage 3, component-based UI rendering with props and conditional states in Stage 4, local state management with immutable updates and CSS theme switching in Stage 5, mock REST API integration with json-server, useEffect data loading, and loading/error states handling in Stage 6, controlled form inputs with client-side validation, full REST API persistence (POST, PATCH, DELETE), and automated testid contracts in Stage 7, multi-page SPA routing with React Router (`Layout`, `Outlet`, `NavLink`, `useParams`), dynamic detail page, 404 route handling, and CSS Modules architecture in Stage 8, custom Node.js + Express 5 REST backend (`backend/`), server-side whitelist & schedule validation, CORS configuration, centralized error handling, and `json-server` removal in Stage 9, and MariaDB 11.4 containerization with Docker Compose, normalized 3-table relational schema (`users`, `barbers`, `appointments`), `mysql2` connection pooling, parameterized SQL queries with `LEFT JOIN`, foreign-key error translation (`ER_NO_REFERENCED_ROW_2` -> `400`), and full frontend CRUD with reusable `AppointmentForm` in Stage 10. |
 
-*For comprehensive transcripts and prompting details, please refer to `ai-log/etapa-01.md` through `ai-log/etapa-09.md`.*
+*For comprehensive transcripts and prompting details, please refer to `ai-log/etapa-01.md` through `ai-log/etapa-10.md`.*
 
 ---
 
@@ -128,9 +151,26 @@ The vanilla HTML/CSS/JS mockups and initial implementation from previous stages 
 - [x] **Stage 7: form and validation**
 - [x] **Stage 8: routing and detail page**
 - [x] **Stage 9: own backend with Express**
-- [ ] **Stage 10: MariaDB and full CRUD**
+- [x] **Stage 10: MariaDB and full CRUD**
+- [ ] **Stage 11: authentication with JWT**
 
-### Stage 9 Verification Table
+### Stage 10 Verification Table
+
+| ID | Requirement | Where | How to check |
+| :--- | :--- | :--- | :--- |
+| **S10-R1** | three tables with primary and foreign keys | `database/schema.sql#L18-L50` | inspect `SHOW TABLES` and `information_schema` |
+| **S10-R2** | data survives server and container restart | `docker-compose.yml#L16-L31` | restart Node & `docker compose down && up -d`, refresh UI |
+| **S10-R3** | list shows the specialist (`barber_name`) via `LEFT JOIN` | `backend/src/routes/appointments.js#L28-L45` | open `/` and `GET /barbers` |
+| **S10-R4** | add, edit, toggle, delete from the UI | `frontend/src/pages/AppointmentDetailPage.jsx#L52-L163`, `frontend/src/components/AppointmentForm.jsx` | create, toggle, edit (`detail-edit`), delete (`detail-delete`) |
+| **S10-R5** | no SQL built from client values | `backend/src/routes/appointments.js` | all values passed via `?`; SQL injection saved as plain text, `GET /appointments/1 OR 1=1` returns `400` |
+| **S10-R6** | `.env` not on GitHub, app user is not `root` | `.gitignore`, `.env.example`, `backend/.env.example`, `backend/src/db.js` | check `git status` and repository files |
+| **S10-R7** | `docker compose up -d` starts DB, `down -v` resets it | `docker-compose.yml#L1-L31` | run `docker compose down -v && docker compose up -d` |
+| **S10-R8** | README Stage 10 section + AI log | `README.md`, `ai-log/etapa-10.md` | read files in repository |
+| **S10-R9** | commit "Stage 10" pushed | Git commit history | `git log -1` |
+
+---
+
+### Stage 9 Verification Table (Historical Reference)
 
 | ID | Requirement | Where | How to check |
 | :--- | :--- | :--- | :--- |

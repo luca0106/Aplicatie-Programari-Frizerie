@@ -1,5 +1,5 @@
 // Server-side validation: client input is never trusted (Zero-Trust boundary).
-// Fixed values MUST stay identical to frontend/src/constants.js and tw.json.
+// Fixed values MUST stay identical to frontend/src/constants.js, tw.json, and database/schema.sql ENUM.
 export const TAGS = ["Combo", "Haircut", "Beard"];
 
 const CLIENT_NAME_MAX = 100;
@@ -8,7 +8,7 @@ const TIME_24H_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const MANDATORY_BREAK_MINUTES = 10;
 
 // Default service metadata when a minimal API client (e.g. curl or automated test)
-// sends only { clientName, tag, done } without full booking details.
+// sends only { clientName, tag, barber_id, done } without full booking details.
 const DEFAULT_SERVICE_BY_TAG = {
   Combo: {
     serviceName: "Haircut & Beard Trim",
@@ -33,7 +33,6 @@ const DEFAULT_SERVICE_BY_TAG = {
 function parseISODateLocal(isoStr) {
   const [y, m, d] = isoStr.split("-").map(Number);
   const dt = new Date(y, m - 1, d, 12, 0, 0);
-  // Reject impossible dates like 2026-02-31
   if (
     dt.getFullYear() !== y ||
     dt.getMonth() !== m - 1 ||
@@ -64,7 +63,7 @@ function getStudioHours(dateObj) {
  * Validates and whitelists appointment payload fields.
  * - partial = false (POST): enforces required fields and fills sensible defaults.
  * - partial = true (PATCH): validates only fields explicitly present in body.
- * Any unknown field (e.g. id, role, isAdmin) is silently stripped (whitelist).
+ * Unknown fields (e.g. id, user_id, isAdmin) are silently stripped (whitelist).
  */
 export function validateAppointment(body, { partial = false } = {}) {
   const errors = [];
@@ -77,9 +76,7 @@ export function validateAppointment(body, { partial = false } = {}) {
     } else if (body.clientName.trim().length > CLIENT_NAME_MAX) {
       errors.push(`Client name must be at most ${CLIENT_NAME_MAX} characters`);
     } else {
-      const cleanName = body.clientName.trim();
-      data.clientName = cleanName;
-      data.title = cleanName;
+      data.clientName = body.clientName.trim();
     }
   }
 
@@ -104,7 +101,17 @@ export function validateAppointment(body, { partial = false } = {}) {
     data.done = false;
   }
 
-  // 4. Optional barbershop domain fields (whitelisted)
+  // 4. barber_id (foreign key to barbers table; null or omitted means unassigned)
+  if (!partial || body.barber_id !== undefined) {
+    const b = body.barber_id ?? null;
+    if (b !== null && (!Number.isInteger(b) || b <= 0)) {
+      errors.push("barber_id must be a valid positive integer or null");
+    } else {
+      data.barber_id = b;
+    }
+  }
+
+  // 5. Optional barbershop domain fields (whitelisted)
   const fallbackService =
     DEFAULT_SERVICE_BY_TAG[data.tag] || DEFAULT_SERVICE_BY_TAG.Combo;
 
@@ -149,20 +156,12 @@ export function validateAppointment(body, { partial = false } = {}) {
     data.desc = fallbackService.desc;
   }
 
-  if (body.barber !== undefined) {
-    if (typeof body.barber !== "string" || body.barber.trim() === "") {
-      errors.push("Barber name must be a non-empty string");
-    } else {
-      data.barber = body.barber.trim().slice(0, 80);
-    }
-  } else if (!partial) {
-    data.barber = "Nicholas Andrei";
-  }
-
-  // 5. Optional schedule fields (date & time): validate working hours if explicitly sent
+  // 6. Optional schedule fields (date & time): allow null or valid working hours
   let parsedDate = null;
   if (body.date !== undefined) {
-    if (typeof body.date !== "string" || !ISO_DATE_REGEX.test(body.date)) {
+    if (body.date === null || body.date === "") {
+      data.date = null;
+    } else if (typeof body.date !== "string" || !ISO_DATE_REGEX.test(body.date)) {
       errors.push("Date must use YYYY-MM-DD format");
     } else {
       parsedDate = parseISODateLocal(body.date);
@@ -174,17 +173,22 @@ export function validateAppointment(body, { partial = false } = {}) {
         data.date = body.date;
       }
     }
+  } else if (!partial) {
+    data.date = null;
   }
 
   if (body.time !== undefined) {
-    if (typeof body.time !== "string" || !TIME_24H_REGEX.test(body.time)) {
+    if (body.time === null || body.time === "") {
+      data.time = null;
+    } else if (typeof body.time !== "string" || !TIME_24H_REGEX.test(body.time)) {
       errors.push("Time must use HH:MM 24-hour format");
     } else {
       data.time = body.time;
     }
+  } else if (!partial) {
+    data.time = null;
   }
 
-  // If both date and time are valid, enforce studio opening/closing hours
   if (parsedDate && data.time) {
     const hours = getStudioHours(parsedDate);
     const startMin = timeToMinutes(data.time);

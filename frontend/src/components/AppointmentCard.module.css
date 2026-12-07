@@ -156,6 +156,18 @@
   font-weight: 600;
 }
 
+/* Stage 10: specialist pill fetched via LEFT JOIN */
+.barberPill {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.03);
+}
+
 .iconSvg {
   width: 14px;
   height: 14px;
