@@ -24,6 +24,29 @@ The application persists data in **MariaDB 11.4** (`database/schema.sql`) across
 
 ---
 
+## Stage 12: Docker Compose
+The whole app runs with one command: Nginx serves the built frontend (`http://localhost:8080`), Node runs the Express API (`http://localhost:3001`), and MariaDB keeps the data privately inside the internal Compose network (`db:3306`) with a persistent volume (`db_data`).
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+App: `http://localhost:8080` · API: `http://localhost:3001`
+
+To stop while keeping data:
+```bash
+docker compose down
+```
+
+To reset the database back to the initial `database/schema.sql` seed data:
+```bash
+docker compose down -v
+docker compose up --build
+```
+
+---
+
 ## Stage 11: authentication
 Register and login with bcrypt-hashed passwords (`cost 10`) and signed JWT tokens (`Authorization: Bearer <token>`). Every appointment belongs to a user, and `user_id` always comes exclusively from the verified JWT (`req.user.id`), never from the request body or query parameters. Protected routes enforce ownership (returning `404` for another user's appointment), and the React frontend provides `AuthContext`, `ProtectedRoute`, `LoginPage`, `RegisterPage`, and session persistence via `/auth/me`.
 
@@ -36,30 +59,12 @@ Demo accounts (password `parola123`):
 ## Stage 10: MariaDB and full CRUD
 MariaDB runs in Docker (`docker-compose.yml`). Data lives in three relational tables (`users`, `barbers`, `appointments`) with primary keys, foreign keys (`ON DELETE CASCADE`, `ON DELETE SET NULL`), `ENUM`, `BOOLEAN`, parameterized SQL queries (`mysql2/promise` connection pool), and a `LEFT JOIN` that brings `barber_name` with every appointment. Editing and deleting are available directly from the detail page (`/appointments/:id`), reusing `AppointmentForm`.
 
-## How to run
+## How to run (Production Stack via Docker Compose)
 ```bash
-# 1. Configure secrets and start MariaDB (Docker Desktop required)
 cp .env.example .env
-docker compose up -d
-
-# 2. Configure backend/.env (set a random 32+ char JWT_SECRET) and start Express (terminal 1, port 3001)
-cd backend
-cp .env.example .env
-npm install
-npm run dev
-
-# 3. Start Vite React frontend (terminal 2, port 5173)
-cd frontend
-npm install
-npm run dev
+docker compose up --build
 ```
-Then open `http://localhost:5173` in your browser.
-
-To reset the database back to the initial `database/schema.sql` seed data:
-```bash
-docker compose down -v
-docker compose up -d
-```
+Then open `http://localhost:8080` in your browser (API runs on `http://localhost:3001`).
 
 ### Testing authentication & ownership (`curl`)
 ```bash
@@ -88,7 +93,8 @@ curl -s -w ' -> %{http_code}\n' -X DELETE -H "Authorization: Bearer $TOKEN" http
 - [x] Stage 9: own backend with Express
 - [x] Stage 10: MariaDB and full CRUD
 - [x] Stage 11: authentication with JWT
-- [ ] Stage 12: Docker Compose
+- [x] Stage 12: Docker Compose
+- [ ] Stage 13: final presentation
 
 ---
 
@@ -145,9 +151,9 @@ The vanilla HTML/CSS/JS mockups and initial implementation from previous stages 
 
 | Tool Utilized | Application Area |
 | :--- | :--- |
-| **Google Gemini** | Assisted in architecting CSS Grid and Flexbox responsive dashboard layout for Stage 1, pure JavaScript data logic and algorithms for Stage 2, Vite + React scaffolding in Stage 3, component-based UI rendering with props and conditional states in Stage 4, local state management with immutable updates and CSS theme switching in Stage 5, mock REST API integration with json-server, useEffect data loading, and loading/error states handling in Stage 6, controlled form inputs with client-side validation, full REST API persistence (POST, PATCH, DELETE), and automated testid contracts in Stage 7, multi-page SPA routing with React Router (`Layout`, `Outlet`, `NavLink`, `useParams`), dynamic detail page, 404 route handling, and CSS Modules architecture in Stage 8, custom Node.js + Express 5 REST backend (`backend/`), server-side whitelist & schedule validation, CORS configuration, centralized error handling, and `json-server` removal in Stage 9, MariaDB 11.4 containerization with Docker Compose, normalized 3-table relational schema (`users`, `barbers`, `appointments`), `mysql2` connection pooling, parameterized SQL queries with `LEFT JOIN`, foreign-key error translation (`ER_NO_REFERENCED_ROW_2` -> `400`), and full frontend CRUD with reusable `AppointmentForm` in Stage 10, and JWT authentication (`bcryptjs` cost 10 hashing, `jsonwebtoken` signing & `requireAuth` middleware, fail-fast `JWT_SECRET` check, multi-tenant ownership isolation via `req.user.id`, `AuthContext`, `ProtectedRoute`, `LoginPage`, and `RegisterPage`) in Stage 11. |
+| **Google Gemini** | Assisted in architecting CSS Grid and Flexbox responsive dashboard layout for Stage 1, pure JavaScript data logic and algorithms for Stage 2, Vite + React scaffolding in Stage 3, component-based UI rendering with props and conditional states in Stage 4, local state management with immutable updates and CSS theme switching in Stage 5, mock REST API integration with json-server, useEffect data loading, and loading/error states handling in Stage 6, controlled form inputs with client-side validation, full REST API persistence (POST, PATCH, DELETE), and automated testid contracts in Stage 7, multi-page SPA routing with React Router (`Layout`, `Outlet`, `NavLink`, `useParams`), dynamic detail page, 404 route handling, and CSS Modules architecture in Stage 8, custom Node.js + Express 5 REST backend (`backend/`), server-side whitelist & schedule validation, CORS configuration, centralized error handling, and `json-server` removal in Stage 9, MariaDB 11.4 containerization with Docker Compose, normalized 3-table relational schema (`users`, `barbers`, `appointments`), `mysql2` connection pooling, parameterized SQL queries with `LEFT JOIN`, foreign-key error translation (`ER_NO_REFERENCED_ROW_2` -> `400`), and full frontend CRUD with reusable `AppointmentForm` in Stage 10, JWT authentication (`bcryptjs` cost 10 hashing, `jsonwebtoken` signing & `requireAuth` middleware, fail-fast `JWT_SECRET` check, multi-tenant ownership isolation via `req.user.id`, `AuthContext`, `ProtectedRoute`, `LoginPage`, and `RegisterPage`) in Stage 11, and full-stack containerization with Docker Compose (`backend/Dockerfile` non-root Alpine image + DB startup retry loop, multi-stage `frontend/Dockerfile` with Nginx SPA `try_files` & immutable asset caching, internal DB network isolation, and single-command zero-start deployment) in Stage 12. |
 
-*For comprehensive transcripts and prompting details, please refer to `ai-log/etapa-01.md` through `ai-log/etapa-11.md`.*
+*For comprehensive transcripts and prompting details, please refer to `ai-log/etapa-01.md` through `ai-log/etapa-12.md`.*
 
 ---
 
@@ -164,9 +170,25 @@ The vanilla HTML/CSS/JS mockups and initial implementation from previous stages 
 - [x] **Stage 9: own backend with Express**
 - [x] **Stage 10: MariaDB and full CRUD**
 - [x] **Stage 11: authentication with JWT**
-- [ ] **Stage 12: Docker Compose**
+- [x] **Stage 12: Docker Compose**
+- [ ] **Stage 13: Final Presentation**
 
-### Stage 11 Verification Table
+### Stage 12 Verification Table
+
+| ID | Requirement | Where | How to check |
+| :--- | :--- | :--- | :--- |
+| **S12-R1** | on a clean clone, `docker compose up --build` starts all three services (`db`, `backend`, `frontend`) | `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile` | clone, `cp .env.example .env`, `docker compose up --build` |
+| **S12-R2** | app opens on port `8080` and authentication works | `docker-compose.yml#L29-L55` (`CORS_ORIGIN`, `VITE_API_URL`) | open `http://localhost:8080` and sign in |
+| **S12-R3** | refresh on a detail page (`/appointments/1`) is not a `404` | `frontend/nginx.conf#L8-L10` (`try_files`) | open `http://localhost:8080/appointments/1` and press `F5` |
+| **S12-R4** | data survives `docker compose down` + `up` | `docker-compose.yml#L15-L17` (`db_data`) | add item, `docker compose down && docker compose up -d`, refresh |
+| **S12-R5** | `.env.example` in the repo, `.env` not committed | `.env.example`, `.gitignore` | check `git status` and repository file list |
+| **S12-R6** | `package-lock.json` committed for both `backend/` and `frontend/` | `backend/package-lock.json`, `frontend/package-lock.json` | check repository file list |
+| **S12-R7** | README Stage 12 section + AI log | `README.md`, `ai-log/etapa-12.md` | read files in repository |
+| **S12-R8** | commit "Stage 12" pushed | Git commit history | `git log -1` |
+
+---
+
+### Stage 11 Verification Table (Historical Reference)
 
 | ID | Requirement | Where | How to check |
 | :--- | :--- | :--- | :--- |

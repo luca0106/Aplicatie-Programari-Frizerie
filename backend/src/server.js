@@ -1,4 +1,4 @@
-import "dotenv/config"; // Loads backend/.env into process.env before other modules read it
+import "dotenv/config"; // Loads backend/.env in local dev; in Docker, env vars come from Compose
 import app from "./app.js";
 import { pool } from "./db.js";
 
@@ -10,15 +10,24 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   process.exit(1);
 }
 
-// Fail-fast DB check: verify database connectivity before accepting HTTP traffic
-try {
-  await pool.query("SELECT 1");
-  console.log("Connected to MariaDB");
-} catch (err) {
-  console.error("Failed to connect to MariaDB:", err.message);
+// In Docker, MariaDB can need a few extra seconds on first boot: retry cleanly before exiting
+async function waitForDb(attempts = 10, delayMs = 3000) {
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      await pool.query("SELECT 1");
+      console.log("Connected to MariaDB");
+      return;
+    } catch (err) {
+      console.log(`Database unavailable (${i}/${attempts}): ${err.message}`);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  console.error("Could not connect to MariaDB after maximum retries.");
   process.exit(1);
 }
 
+await waitForDb();
+
 app.listen(PORT, () => {
-  console.log(`BarberFlow API running at http://localhost:${PORT}`);
+  console.log(`BarberFlow API running on port ${PORT}`);
 });
