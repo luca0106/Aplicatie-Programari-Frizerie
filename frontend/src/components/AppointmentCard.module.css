@@ -19,12 +19,12 @@
 }
 
 .done {
-  opacity: 0.58;
+  opacity: 0.62;
   background-color: var(--card-bg);
 }
 
 .done:hover {
-  opacity: 0.85;
+  opacity: 0.88;
 }
 
 .timeCol {
@@ -33,7 +33,7 @@
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 2px;
+  gap: 3px;
 }
 
 .time {
@@ -54,12 +54,13 @@
 
 .duration {
   font-size: 0.68rem;
-  font-weight: 600;
-  color: var(--text-dim);
-  background: rgba(255, 255, 255, 0.04);
+  font-weight: 700;
+  color: var(--text-muted);
+  background: rgba(184, 134, 11, 0.08);
+  border: 1px solid var(--border-subtle);
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  margin-top: 4px;
+  margin-top: 3px;
 }
 
 .divider {
@@ -76,13 +77,51 @@
   min-width: 0;
 }
 
+/* Custom sleek dark/gold checkbox — blends cleanly in both Dark and Light themes */
 .checkbox {
-  width: 20px;
-  height: 20px;
-  accent-color: var(--gold-primary);
+  appearance: none;
+  -webkit-appearance: none;
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  border: 1.5px solid var(--border-hover);
+  background: var(--panel-bg);
   cursor: pointer;
   flex-shrink: 0;
-  border-radius: 5px;
+  position: relative;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.checkbox:hover {
+  border-color: var(--gold-primary);
+  box-shadow: 0 0 0 3px var(--gold-glow);
+}
+
+.checkbox:checked {
+  background: var(--gold-primary);
+  border-color: var(--gold-primary);
+}
+
+.checkbox:checked::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 2px;
+  width: 5px;
+  height: 10px;
+  border: solid #0b0c10;
+  border-width: 0 2.2px 2.2px 0;
+  transform: rotate(45deg);
+}
+
+:root[data-theme="light"] .checkbox:checked::after {
+  border-color: #ffffff;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .checkbox:checked::after {
+    border-color: #ffffff;
+  }
 }
 
 .avatar {
@@ -104,7 +143,7 @@
 .details {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -135,16 +174,36 @@
 }
 
 .serviceName {
-  font-size: 0.88rem;
+  font-size: 0.87rem;
   font-weight: 600;
   color: var(--text-muted);
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.serviceLabel {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.priceTag {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--gold-light);
+  background: rgba(184, 134, 11, 0.12);
+  border: 1px solid var(--border-hover);
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  letter-spacing: 0.3px;
 }
 
 .barberAssigned {
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   color: var(--text-dim);
   display: flex;
   align-items: center;
@@ -153,19 +212,7 @@
 
 .barberAssigned strong {
   color: var(--text-muted);
-  font-weight: 600;
-}
-
-/* Stage 10: specialist pill fetched via LEFT JOIN */
-.barberPill {
-  display: inline-block;
-  font-size: 0.72rem;
   font-weight: 700;
-  padding: 2px 9px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-pill);
-  color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.03);
 }
 
 .iconSvg {
@@ -191,6 +238,7 @@
   padding: 5px 12px;
   border-radius: var(--radius-pill);
   letter-spacing: 0.3px;
+  white-space: nowrap;
 }
 
 .statusActive {
@@ -200,8 +248,8 @@
 }
 
 .statusDone {
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-dim);
+  background: rgba(128, 136, 156, 0.1);
+  color: var(--text-muted);
   border: 1px solid var(--border-subtle);
 }
 

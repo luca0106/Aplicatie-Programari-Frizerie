@@ -19,7 +19,7 @@
   text-transform: uppercase;
   color: var(--gold-light);
   background: var(--gold-glow);
-  border: 1px solid var(--border-gold);
+  border: 1px solid var(--border-hover);
   padding: 4px 10px;
   border-radius: 999px;
   margin-bottom: 12px;
@@ -69,7 +69,7 @@
 }
 
 .pillarCard:hover {
-  border-color: var(--border-gold);
+  border-color: var(--border-hover);
   transform: translateY(-2px);
 }
 
@@ -234,7 +234,7 @@
 }
 
 .catalogItem:hover {
-  border-color: var(--border-gold);
+  border-color: var(--border-hover);
 }
 
 .catalogName {

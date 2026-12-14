@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AppointmentForm from "../components/AppointmentForm.jsx";
 import {
@@ -25,6 +25,14 @@ export default function AppointmentDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [editing, setEditing] = useState(false);
+  const [savedNotice, setSavedNotice] = useState("");
+  const noticeTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let ignore = false;
@@ -58,6 +66,9 @@ export default function AppointmentDetailPage() {
       prev.map((a) => (a.id === updated.id ? updated : a))
     );
     setEditing(false);
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    setSavedNotice("Appointment details updated");
+    noticeTimerRef.current = setTimeout(() => setSavedNotice(""), 3200);
   }
 
   // "Delete" in CRUD from detail page
@@ -241,6 +252,13 @@ export default function AppointmentDetailPage() {
               Delete
             </button>
           </div>
+
+          {savedNotice && (
+            <div className={styles.toast} role="status" aria-live="polite">
+              <span className={styles.toastDot} aria-hidden="true"></span>
+              <span>{savedNotice}</span>
+            </div>
+          )}
         </>
       )}
     </section>

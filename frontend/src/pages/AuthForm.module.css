@@ -1,12 +1,35 @@
 .wrap {
-  max-width: 440px;
-  margin: 16px auto;
+  max-width: 450px;
+  margin: 18px auto;
 }
 
 .headerBlock {
-  margin-bottom: 20px;
-  padding-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-bottom: 22px;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--border-subtle);
+}
+
+.emblem {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.22), rgba(212, 175, 55, 0.06));
+  border: 1px solid var(--border-hover);
+  color: var(--gold-light);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+  box-shadow: 0 6px 18px var(--gold-glow);
+}
+
+.emblem svg {
+  width: 22px;
+  height: 22px;
 }
 
 .subtitle {
@@ -81,8 +104,8 @@
 }
 
 .togglePassword:hover {
-  color: var(--gold-light);
-  background: rgba(212, 175, 55, 0.1);
+  color: var(--gold-primary);
+  background: rgba(184, 134, 11, 0.12);
 }
 
 .togglePassword svg {
@@ -103,13 +126,13 @@
 }
 
 .alt a {
-  color: var(--gold-primary);
+  color: var(--gold-light);
   font-weight: 700;
 }
 
 .demo {
-  margin-top: 16px;
-  padding: 12px 14px;
+  margin-top: 18px;
+  padding: 14px 16px;
   border-radius: var(--radius-inner);
   background: var(--card-bg);
   border: 1px dashed var(--border-hover);
@@ -118,6 +141,60 @@
   line-height: 1.6;
 }
 
+.demoHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
 .demo strong {
   color: var(--gold-light);
+}
+
+.demo code {
+  background: rgba(184, 134, 11, 0.1);
+  color: var(--text-primary);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.78rem;
+}
+
+.demoActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.demoFillBtn {
+  flex: 1;
+  min-width: 140px;
+  padding: 7px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-hover);
+  background: rgba(184, 134, 11, 0.08);
+  color: var(--gold-light);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.demoFillBtn:hover {
+  background: var(--gold-primary);
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .demoFillBtn:hover {
+  color: #0b0c10;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .demoFillBtn:hover {
+    color: #0b0c10;
+  }
 }

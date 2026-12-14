@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/useAuth.js";
+import { getInitials } from "../constants.js";
 import styles from "./Layout.module.css";
 
 function temaInitiala() {
@@ -28,6 +29,8 @@ export default function Layout() {
     navigate("/login");
   }
 
+  const displayName = user ? user.name || user.nume || user.email : "";
+
   return (
     <div className={styles.appShell}>
       <header className={styles.header}>
@@ -49,7 +52,13 @@ export default function Layout() {
               </NavLink>
               {user ? (
                 <>
-                  <span className={styles.user}>{user.name || user.nume}</span>
+                  <span className={styles.userDivider} aria-hidden="true"></span>
+                  <span className={styles.userChip}>
+                    <span className={styles.userAvatar} aria-hidden="true">
+                      {getInitials(displayName)}
+                    </span>
+                    <span className={styles.user}>{displayName}</span>
+                  </span>
                   <button
                     type="button"
                     className={styles.logout}
